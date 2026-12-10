@@ -377,6 +377,8 @@ struct Item {
     seg: Seg,
     fmt: usize,
     x: f64,
+    /// Where the item ends on its line: the next piece of a split word starts here.
+    end: f64,
     gap: usize,
 }
 
@@ -587,7 +589,18 @@ impl<'a> LineBuilder<'a> {
             let segment_width = seg_width(segment, self.format(*format));
             self.line.max_h = self.line.max_h.max(self.format(*format).height);
             self.line.text.push_str(&seg_plain(segment));
-            self.line.items.push(Item { seg: segment.clone(), fmt: *format, x: self.line.width, gap: self.line.gaps });
+            let end = self.line.width + segment_width;
+            // The pieces of a split word that end up on one line are shaped as one run again, as
+            // the word was before it was split.
+            match (self.line.items.last_mut(), segment) {
+                (Some(Item { seg: Seg::Text(t), fmt: f, end: e, gap: g, .. }), Seg::Text(s))
+                    if *f == *format && *g == self.line.gaps && *e == self.line.width =>
+                {
+                    t.push_str(s);
+                    *e = end;
+                }
+                _ => self.line.items.push(Item { seg: segment.clone(), fmt: *format, x: self.line.width, end, gap: self.line.gaps }),
+            }
             self.line.width += segment_width;
             self.last_format = *format;
         }

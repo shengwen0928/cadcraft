@@ -627,7 +627,15 @@ fn plain_lines(atoms: &[Atom], fmts: &[Fmt], base: &Fmt, width: f64) -> Vec<Line
                         let plain = seg_plain(segment);
                         line.chars += plain.chars().count();
                         line.text.push_str(&plain);
-                        line.items.push(Item { seg: Some(segment.clone()), fmt: *format, x: line.width, w: segment_width, at });
+                        // The pieces of a split word that end up on one line are shaped as one
+                        // run again, as the word was before it was split.
+                        match (line.items.last_mut(), segment) {
+                            (Some(Item { seg: Some(Seg::Text(t)), fmt: f, x, w, .. }), Seg::Text(s)) if *f == *format && *x + *w == line.width => {
+                                t.push_str(s);
+                                *w += segment_width;
+                            }
+                            _ => line.items.push(Item { seg: Some(segment.clone()), fmt: *format, x: line.width, w: segment_width, at }),
+                        }
                         line.width += segment_width;
                         last_fmt = *format;
                     }
